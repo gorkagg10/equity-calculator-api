@@ -26,7 +26,7 @@ func (fx *FxRateRepository) Upsert(ctx context.Context, domainFxRate *domain.FxR
 		time.Now().UTC(),
 		time.Now().UTC(),
 	)
-	if err := fx.pgClient.QueryRowContext(
+	_, err := fx.pgClient.ExecContext(
 		ctx,
 		`INSERT INTO fx_rates (currency, symbol, rate_to_eur, created_at, updated_at)
 			VALUES($1, $2, $3, $4, $5)
@@ -36,9 +36,6 @@ func (fx *FxRateRepository) Upsert(ctx context.Context, domainFxRate *domain.FxR
 			updated_at = EXCLUDED.updated_at;
 		`,
 		fxRate.Currency, fxRate.Symbol, fxRate.RateToEUR, fxRate.CreatedAt, fxRate.UpdatedAt,
-	).Err(); err != nil {
-		return err
-	}
-	return nil
-
+	)
+	return err
 }

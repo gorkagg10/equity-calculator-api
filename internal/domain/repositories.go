@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -13,13 +14,14 @@ type PortfolioRepository interface {
 }
 
 type AssetDataRepository interface {
-	GetAssetData(symbol string) (*AssetData, error)
+	GetAssetData(ctx context.Context, symbol string) (*AssetData, error)
 }
 
 type AssetRepository interface {
 	Add(ctx context.Context, asset *Asset) error
 	FindByID(ctx context.Context, assetID uuid.UUID) (*Asset, error)
 	List(ctx context.Context) ([]*Asset, error)
+	UpdatePrice(ctx context.Context, assetID uuid.UUID, price float64, updatedAt time.Time) error
 }
 
 type TransactionRepository interface {

@@ -83,10 +83,12 @@ func main() {
 		IdleTimeout:  60 * time.Second,
 	}
 
-	if err = fxRateService.RefreshRate(ctx, "USD", "EUR=X"); err != nil {
+	if err = fxRateService.RefreshUSDToEUR(ctx); err != nil {
 		slog.Error("refreshing conversion rate from USD to EUR", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
+
+	go refreshMarketData(ctx, 15*time.Minute, assetService, fxRateService)
 
 	go func() {
 		slog.Info("server starting", "port", "8080")
@@ -102,6 +104,25 @@ func main() {
 	if err != nil {
 		slog.Error("graceful shutdown failed", slog.String("error", err.Error()))
 		os.Exit(1)
+	}
+}
+
+func refreshMarketData(ctx context.Context, interval time.Duration, assets *service.Asset, rates *service.FxRate) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for ctx.Err() == nil {
+		if err := assets.UpdatePrices(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "refreshing asset prices", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := rates.RefreshUSDToEUR(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "refreshing conversion rate from USD to EUR", "error", err)
+			}
+		}
 	}
 }
 

@@ -1,9 +1,11 @@
 package yahoofinance
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/gorkagg10/equity-calculator-api/internal/domain"
@@ -16,11 +18,11 @@ func NewAssetDataRepository() AssetDataRepository {
 	return AssetDataRepository{}
 }
 
-func (r AssetDataRepository) GetAssetData(symbol string) (*domain.AssetData, error) {
+func (r AssetDataRepository) GetAssetData(ctx context.Context, symbol string) (*domain.AssetData, error) {
 	// Usamos el endpoint de gráficos pidiendo solo 1 día de rango y 1 minuto de intervalo
-	url := fmt.Sprintf("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=1d&interval=1m", symbol)
+	endpoint := fmt.Sprintf("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=1d&interval=1m", url.PathEscape(symbol))
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("error creando petición: %w", err)
 	}

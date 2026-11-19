@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -67,7 +68,11 @@ func (a *AssetRepository) FindByID(ctx context.Context, assetID uuid.UUID) (*dom
 		return nil, err
 	}
 
-	domainAsset, err := domain.NewAsset(
+	return asset.toDomain()
+}
+
+func (asset Asset) toDomain() (*domain.Asset, error) {
+	return domain.NewAsset(
 		asset.ID,
 		domain.NewAssetData(
 			asset.Symbol,
@@ -79,13 +84,49 @@ func (a *AssetRepository) FindByID(ctx context.Context, assetID uuid.UUID) (*dom
 		asset.CreatedAt,
 		asset.UpdatedAt,
 	)
-	if err != nil {
-		return nil, err
-	}
-
-	return domainAsset, nil
 }
 
 func (a *AssetRepository) List(ctx context.Context) ([]*domain.Asset, error) {
-	return nil, nil
+	rows, err := a.pgClient.QueryContext(ctx, `
+		SELECT id, name, symbol, currency, exchange, price, created_at, updated_at
+		FROM assets
+		ORDER BY id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var assets []*domain.Asset
+	for rows.Next() {
+		var asset Asset
+		if err := rows.Scan(&asset.ID, &asset.Name, &asset.Symbol, &asset.Currency, &asset.ExchangeName, &asset.Price, &asset.CreatedAt, &asset.UpdatedAt); err != nil {
+			return nil, err
+		}
+		domainAsset, err := asset.toDomain()
+		if err != nil {
+			return nil, err
+		}
+		assets = append(assets, domainAsset)
+	}
+	return assets, rows.Err()
+}
+
+func (a *AssetRepository) UpdatePrice(ctx context.Context, assetID uuid.UUID, price float64, updatedAt time.Time) error {
+	result, err := a.pgClient.ExecContext(ctx, `
+		UPDATE assets
+		SET price = $2, updated_at = $3
+		WHERE id = $1
+	`, assetID, price, updatedAt)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return domain.ErrAssetNotFound
+	}
+	return nil
 }

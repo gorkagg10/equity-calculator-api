@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/gorkagg10/equity-calculator-api/internal/domain"
 )
@@ -21,13 +22,21 @@ func NewFxRate(
 	}
 }
 
+func (fx *FxRate) RefreshUSDToEUR(ctx context.Context) error {
+	return fx.RefreshRate(ctx, "USD", "EUR=X")
+}
+
 func (fx *FxRate) RefreshRate(ctx context.Context, currency, symbol string) error {
-	assetData, err := fx.assetDataRepository.GetAssetData(symbol)
+	assetData, err := fx.assetDataRepository.GetAssetData(ctx, symbol)
 	if err != nil {
 		return err
 	}
 
-	fxRate := domain.NewFxRate(currency, symbol, assetData.Price())
+	rate := assetData.Price()
+	if !finiteNonnegative(rate) || rate == 0 {
+		return fmt.Errorf("invalid rate to EUR for %s: %v", currency, rate)
+	}
+	fxRate := domain.NewFxRate(currency, symbol, rate)
 
 	return fx.fxRateRepository.Upsert(ctx, fxRate)
 }
