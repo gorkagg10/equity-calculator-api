@@ -85,3 +85,20 @@ func (p *Position) Apply(transactionType string, quantity float64, updateTime ti
 	p.updatedAt = updateTime
 	return nil
 }
+
+type ValuationPosition struct {
+	ID                uuid.UUID
+	AssetID           uuid.UUID
+	Quantity          float64
+	Price             float64
+	Currency          string
+	RateToEUR         float64
+	Name              string
+	Symbol            string
+	Exchange          string
+	AssetCreatedAt    time.Time
+	AssetUpdatedAt    time.Time
+	PositionCurrency  string
+	PositionCreatedAt time.Time
+	PositionUpdatedAt time.Time
+}

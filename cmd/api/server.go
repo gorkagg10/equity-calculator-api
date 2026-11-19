@@ -43,7 +43,8 @@ func main() {
 	}
 
 	portfolioRepository := postgres.NewPortfolioRepository(pgClient)
-	portfolioService := service.NewPortfolio(portfolioRepository)
+	positionRepository := postgres.NewPositionRepository(pgClient)
+	portfolioService := service.NewPortfolio(portfolioRepository, positionRepository)
 	portfolioHandler := handler.NewPortfolio(portfolioService)
 
 	assetRepository := postgres.NewAssetRepository(pgClient)
@@ -55,7 +56,6 @@ func main() {
 	assetHandler := handler.NewAsset(assetService)
 
 	transactionRepository := postgres.NewTransactionRepository(pgClient)
-	positionRepository := postgres.NewPositionRepository(pgClient)
 
 	transactionService := service.NewTransaction(
 		transactionRepository,

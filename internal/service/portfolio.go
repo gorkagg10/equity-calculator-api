@@ -2,19 +2,28 @@ package service
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorkagg10/equity-calculator-api/internal/domain"
 )
 
-type Portfolio struct {
-	repository domain.PortfolioRepository
+type ValuationPositions interface {
+	// A nil positionIDs slice loads every position in the portfolio.
+	LoadValuationPositions(ctx context.Context, portfolioID uuid.UUID, positionIDs []uuid.UUID) (map[uuid.UUID]domain.ValuationPosition, error)
 }
 
-func NewPortfolio(repository domain.PortfolioRepository) *Portfolio {
+type Portfolio struct {
+	repository         domain.PortfolioRepository
+	valuationPositions ValuationPositions
+}
+
+func NewPortfolio(repository domain.PortfolioRepository, valuationPositions ValuationPositions) *Portfolio {
 	return &Portfolio{
-		repository: repository,
+		repository:         repository,
+		valuationPositions: valuationPositions,
 	}
 }
 
@@ -32,4 +41,39 @@ func (p *Portfolio) AddPortfolio(ctx context.Context, name string) (*domain.Port
 		return nil, err
 	}
 	return portfolio, nil
+}
+
+type PortfolioDetails struct {
+	Portfolio  *domain.Portfolio
+	Positions  []domain.ValuationPosition
+	Allocation *PortfolioAllocation
+}
+
+func (p *Portfolio) Get(ctx context.Context, portfolioID uuid.UUID) (PortfolioDetails, error) {
+	portfolio, err := p.repository.FindByID(ctx, portfolioID)
+	if err != nil {
+		return PortfolioDetails{}, err
+	}
+	positions, err := p.valuationPositions.LoadValuationPositions(ctx, portfolioID, nil)
+	if err != nil {
+		return PortfolioDetails{}, err
+	}
+
+	details := PortfolioDetails{
+		Portfolio: portfolio,
+		Positions: make([]domain.ValuationPosition, 0, len(positions)),
+	}
+	for _, position := range positions {
+		details.Positions = append(details.Positions, position)
+	}
+	slices.SortFunc(details.Positions, func(a, b domain.ValuationPosition) int {
+		return compareAssetIDs(a.AssetID, b.AssetID)
+	})
+	allocation, err := calculateAllocation(portfolioID, positions)
+	if err == nil {
+		details.Allocation = &allocation
+	} else if !errors.Is(err, ErrAllocationUnavailable) {
+		return PortfolioDetails{}, err
+	}
+	return details, nil
 }
