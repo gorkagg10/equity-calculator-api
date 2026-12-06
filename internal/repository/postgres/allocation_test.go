@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -38,7 +39,12 @@ func TestPortfolioAllocation(t *testing.T) {
 		return get(id+"/allocation", status)
 	}
 
+	require.JSONEq(t, `[]`, get("", http.StatusOK).Body.String())
+
 	now := time.Now().UTC()
+	emptyPortfolio, err := domain.NewPortfolio(uuid.New(), "vacío", now, now)
+	require.NoError(t, err)
+	require.NoError(t, portfolios.AddPortfolio(t.Context(), emptyPortfolio))
 	portfolio, err := domain.NewPortfolio(uuid.New(), "test", now, now)
 	require.NoError(t, err)
 	require.NoError(t, portfolios.AddPortfolio(t.Context(), portfolio))
@@ -93,10 +99,18 @@ func TestPortfolioAllocation(t *testing.T) {
 	unvaluedDetails := readDetails()
 	require.Nil(t, unvaluedDetails.TotalValueEUR)
 	require.Len(t, unvaluedDetails.Assets, 2)
+	require.JSONEq(t, fmt.Sprintf(`[
+		{"id":"%s","name":"test","total_value_eur":null},
+		{"id":"%s","name":"vacío","total_value_eur":0}
+	]`, portfolio.ID(), emptyPortfolio.ID()), get("", http.StatusOK).Body.String())
 	require.NoError(t, rates.Upsert(t.Context(), domain.NewFxRate("USD", "EUR=X", 0.8)))
 	response := getAllocation(portfolioID, http.StatusOK)
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &allocation))
 	require.Equal(t, 100.0, allocation.TotalValueEUR)
+	require.JSONEq(t, fmt.Sprintf(`[
+		{"id":"%s","name":"test","total_value_eur":100},
+		{"id":"%s","name":"vacío","total_value_eur":0}
+	]`, portfolio.ID(), emptyPortfolio.ID()), get("", http.StatusOK).Body.String())
 	require.ElementsMatch(t, []service.AssetAllocation{
 		{AssetID: eurAssetID, PositionID: eurPositionID, ValueEUR: 60, Percentage: 60},
 		{AssetID: usdAssetID, PositionID: usdPositionID, ValueEUR: 40, Percentage: 40},

@@ -77,3 +77,33 @@ func (p *Portfolio) Get(ctx context.Context, portfolioID uuid.UUID) (PortfolioDe
 	}
 	return details, nil
 }
+
+type PortfolioSummary struct {
+	ID            uuid.UUID
+	Name          string
+	TotalValueEUR *float64
+}
+
+func (p *Portfolio) List(ctx context.Context) ([]PortfolioSummary, error) {
+	portfolios, err := p.repository.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	summaries := make([]PortfolioSummary, 0, len(portfolios))
+	for _, portfolio := range portfolios {
+		positions, err := p.valuationPositions.LoadValuationPositions(ctx, portfolio.ID(), nil)
+		if err != nil {
+			return nil, err
+		}
+		summary := PortfolioSummary{ID: portfolio.ID(), Name: portfolio.Name()}
+		allocation, err := calculateAllocation(portfolio.ID(), positions)
+		if err == nil {
+			summary.TotalValueEUR = &allocation.TotalValueEUR
+		} else if !errors.Is(err, ErrAllocationUnavailable) {
+			return nil, err
+		}
+		summaries = append(summaries, summary)
+	}
+	return summaries, nil
+}

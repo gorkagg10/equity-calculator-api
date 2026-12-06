@@ -26,11 +26,30 @@ func NewPortfolio(service *service.Portfolio) *Portfolio {
 func (p *Portfolio) Routes() *chi.Mux {
 	router := chi.NewRouter()
 	router.Post("/", p.Add)
+	router.Get("/", p.List)
 	router.Get("/{portfolioID}", p.Get)
 	router.Post("/{portfolioID}/rebalance", p.Rebalance)
 	router.Get("/{portfolioID}/allocation", p.Allocation)
 
 	return router
+}
+
+func (p *Portfolio) List(w http.ResponseWriter, r *http.Request) {
+	portfolios, err := p.service.List(r.Context())
+	if err != nil {
+		handleServiceError(w, err)
+		return
+	}
+
+	response := make([]portfoliodto.ListPortfolioItem, 0, len(portfolios))
+	for _, portfolio := range portfolios {
+		response = append(response, portfoliodto.ListPortfolioItem{
+			ID:            portfolio.ID,
+			Name:          portfolio.Name,
+			TotalValueEUR: portfolio.TotalValueEUR,
+		})
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (p *Portfolio) Add(w http.ResponseWriter, r *http.Request) {

@@ -59,3 +59,29 @@ func (p PortfolioRepository) FindByID(ctx context.Context, portfolioID uuid.UUID
 
 	return domainPortfolio, nil
 }
+
+func (p PortfolioRepository) List(ctx context.Context) ([]*domain.Portfolio, error) {
+	rows, err := p.pgClient.QueryContext(ctx, `
+		SELECT id, name, created_at, updated_at
+		FROM portfolios
+		ORDER BY name, id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	portfolios := make([]*domain.Portfolio, 0)
+	for rows.Next() {
+		var row Portfolio
+		if err := rows.Scan(&row.ID, &row.Name, &row.CreatedAt, &row.UpdatedAt); err != nil {
+			return nil, err
+		}
+		portfolio, err := domain.NewPortfolio(row.ID, row.Name, row.CreatedAt, row.UpdatedAt)
+		if err != nil {
+			return nil, err
+		}
+		portfolios = append(portfolios, portfolio)
+	}
+	return portfolios, rows.Err()
+}

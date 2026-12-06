@@ -69,3 +69,18 @@ func (mr *MockPortfolioRepositoryMockRecorder) FindByID(ctx, portfolioID any) *g
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindByID", reflect.TypeOf((*MockPortfolioRepository)(nil).FindByID), ctx, portfolioID)
 }
+
+// List mocks base method.
+func (m *MockPortfolioRepository) List(ctx context.Context) ([]*Portfolio, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "List", ctx)
+	ret0, _ := ret[0].([]*Portfolio)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// List indicates an expected call of List.
+func (mr *MockPortfolioRepositoryMockRecorder) List(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockPortfolioRepository)(nil).List), ctx)
+}

@@ -9,6 +9,7 @@ import (
 
 //go:generate mockgen -destination=mock_repositories.go -package=domain . PortfolioRepository
 type PortfolioRepository interface {
+	List(ctx context.Context) ([]*Portfolio, error)
 	AddPortfolio(ctx context.Context, portfolio *Portfolio) error
 	FindByID(ctx context.Context, portfolioID uuid.UUID) (*Portfolio, error)
 }
