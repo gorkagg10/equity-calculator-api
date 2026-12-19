@@ -1,0 +1,51 @@
+name: Tests and container image
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check Docker for PostgreSQL tests
+        run: docker info
+      - name: Run Go tests
+        run: go test -count=1 ./...
+
+  build:
+    name: Build and publish image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build image
+        id: build
+        run: |
+          tag="${GITHUB_REF_NAME}-${GITHUB_SHA}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
+          docker build \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "$image" .
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Publish to GHCR
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
