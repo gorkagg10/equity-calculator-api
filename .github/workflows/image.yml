@@ -14,35 +14,23 @@ concurrency:
 
 jobs:
   build:
-    if: >-
-      github.event_name == 'pull_request' &&
-      (github.event.pull_request.head.repo.full_name != github.repository ||
-       github.event.pull_request.user.login == 'dependabot[bot]' ||
-       github.actor == 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: docker build .
-
-  publish:
-    if: >-
-      github.event_name == 'push' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.event.pull_request.user.login != 'dependabot[bot]' &&
-       github.actor != 'dependabot[bot]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      image: ${{ steps.build.outputs.image }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      PUBLISH_IMAGE: >-
+        ${{ github.event_name == 'push' ||
+            (github.event.pull_request.head.repo.full_name == github.repository &&
+             github.event.pull_request.user.login != 'dependabot[bot]' &&
+             github.actor != 'dependabot[bot]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Build image
+        id: build
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
@@ -55,10 +43,42 @@ jobs:
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --tag "$image" .
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Save image
+        if: env.PUBLISH_IMAGE == 'true'
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: docker save --output "$RUNNER_TEMP/image.tar" "$IMAGE"
+      - name: Upload image
+        if: env.PUBLISH_IMAGE == 'true'
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: needs.build.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download image
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}
+          merge-multiple: true
       - name: Publish to GHCR
         env:
+          IMAGE: ${{ needs.build.outputs.image }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"

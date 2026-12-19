@@ -12,9 +12,10 @@ Each same-repository pull request publishes its merge build under
 Fork and Dependabot pull requests build with read-only permissions. The
 publisher uses the repository's `GITHUB_TOKEN` with package write access.
 
-The workflow uses one standard Linux runner per image build and uploads no
-Actions artifacts or build caches. GHCR retains prior image versions when a
-tag moves. Account owners control Actions spending in GitHub billing settings.
+For builds eligible for publication, the build job saves the tagged image as
+a workflow artifact with one-day retention. The publish job loads that image
+on a separate runner and pushes it to GHCR. GHCR retains prior image versions
+when a tag moves. Account owners control Actions spending in GitHub billing settings.
 
 To build locally, run `docker build -t equity-calculator-api .`. The service
 listens on port 8080 and requires a reachable PostgreSQL database. Pass
