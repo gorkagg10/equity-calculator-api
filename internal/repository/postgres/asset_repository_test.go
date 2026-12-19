@@ -15,7 +15,7 @@ import (
 
 func TestAssetRepository_FindByID(t *testing.T) {
 	assetID := uuid.New()
-	timeNow := time.Now().UTC()
+	timeNow := time.Now().UTC().Truncate(time.Microsecond)
 
 	exampleAsset, err := domain.NewAsset(
 		assetID,

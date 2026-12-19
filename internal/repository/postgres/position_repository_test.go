@@ -15,9 +15,9 @@ func TestPositionRepository_LoadPosition(t *testing.T) {
 	positionID := uuid.New()
 	portfolioID := uuid.New()
 	assetID := uuid.New()
-	assetTime := time.Now().UTC()
-	portfolioTime := time.Now().UTC()
-	now := time.Now().UTC()
+	assetTime := time.Now().UTC().Truncate(time.Microsecond)
+	portfolioTime := time.Now().UTC().Truncate(time.Microsecond)
+	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	examplePortfolio, err := domain.NewPortfolio(
 		portfolioID,

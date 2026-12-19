@@ -64,8 +64,8 @@ func TestPortfolioRepository_FindByID(t *testing.T) {
 	examplePortfolio, err := domain.NewPortfolio(
 		portfolioID,
 		"test",
-		time.Now().UTC(),
-		time.Now().UTC(),
+		time.Now().UTC().Truncate(time.Microsecond),
+		time.Now().UTC().Truncate(time.Microsecond),
 	)
 	require.NoError(t, err)
 
