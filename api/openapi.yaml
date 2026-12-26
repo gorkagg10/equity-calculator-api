@@ -1,0 +1,1220 @@
+openapi: 3.2.0
+
+info:
+  title: Equity Calculator API
+  version: v1
+  description: |
+    REST API for managing investment portfolios, financial assets,
+    transactions, portfolio allocations and rebalancing calculations.
+
+    Portfolio valuations are expressed in EUR. Asset prices and
+    purchase amounts are expressed in their corresponding currencies.
+
+    The API uses JSON for request and response representations.
+    POST handlers decode JSON without enforcing the request Content-Type
+    and ignore unknown JSON request properties.
+
+    The mounted collection paths also accept a trailing slash. Unmatched
+    routes return a plain-text 404; unsupported methods return an empty
+    405 with an Allow header.
+
+    UUID schemas show the canonical hyphenated spelling. The parser also
+    accepts compact 32-digit hexadecimal strings, UUID URNs and values
+    enclosed in braces. Responses serialize UUIDs in canonical form.
+
+    No authentication or authorization middleware is currently
+    configured.
+
+servers:
+  - url: /v1
+    description: Equity Calculator API v1
+
+security: []
+
+tags:
+  - name: Portfolios
+    description: Portfolio creation, retrieval and listing.
+
+  - name: Allocations
+    description: Portfolio valuation and asset allocation.
+
+  - name: Rebalancing
+    description: Purchase-only portfolio rebalancing calculations.
+
+  - name: Assets
+    description: Financial asset registration.
+
+  - name: Transactions
+    description: Portfolio buy and sell transactions.
+
+paths:
+
+  /portfolios:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+
+    get:
+      tags:
+        - Portfolios
+      operationId: listPortfolios
+      summary: List portfolios
+      description: |
+        Returns all portfolios and their total valuations in EUR.
+
+        When a portfolio cannot be valued, total_value_eur is null.
+        An empty collection is represented by an empty JSON array.
+
+      responses:
+        '200':
+          description: Portfolios successfully retrieved.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PortfolioSummary'
+              examples:
+                portfolios:
+                  summary: Collection of portfolios
+                  value:
+                    - id: 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+                      name: Long Term
+                      total_value_eur: 12500.75
+                    - id: 0ed336ff-87f0-49bc-8be8-2b36b246bc77
+                      name: Growth
+                      total_value_eur: null
+                empty:
+                  summary: No portfolios registered
+                  value: []
+
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Portfolios
+      operationId: createPortfolio
+      summary: Create a portfolio
+      description: |
+        Creates a portfolio with the supplied name. Name length and
+        uniqueness violations at the database layer currently return
+        500 INTERNAL_ERROR rather than a validation or conflict response.
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePortfolioRequest'
+            example:
+              name: Long Term
+
+      responses:
+        '201':
+          $ref: '#/components/responses/ResourceCreated'
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /portfolios/{portfolioID}:
+    parameters:
+      - $ref: '#/components/parameters/PortfolioID'
+      - $ref: '#/components/parameters/RequestID'
+
+    get:
+      tags:
+        - Portfolios
+      operationId: getPortfolio
+      summary: Retrieve a portfolio
+      description: |
+        Returns portfolio metadata, associated assets, current
+        positions and valuation information.
+
+        When allocation data is unavailable, valuation and percentage
+        properties are returned as null instead of being omitted.
+
+      responses:
+        '200':
+          description: Portfolio successfully retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Portfolio'
+              example:
+                id: 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+                name: Long Term
+                created_at: '2026-01-15T10:30:00Z'
+                updated_at: '2026-01-16T12:00:00Z'
+                total_value_eur: 1500
+                assets:
+                  - asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                    name: Example Asset
+                    symbol: EXM
+                    exchange: XETRA
+                    price: 150
+                    currency: EUR
+                    created_at: '2026-01-15T10:35:00Z'
+                    updated_at: '2026-01-16T12:00:00Z'
+                    value_eur: 1500
+                    percentage: 100
+                    position:
+                      id: 66d78c81-fca0-4093-8a12-e910ed465494
+                      quantity: 10
+                      currency: EUR
+                      created_at: '2026-01-15T10:40:00Z'
+                      updated_at: '2026-01-15T10:40:00Z'
+
+        '400':
+          $ref: '#/components/responses/InvalidPortfolioID'
+
+        '404':
+          $ref: '#/components/responses/PortfolioNotFound'
+
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /portfolios/{portfolioID}/allocation:
+    parameters:
+      - $ref: '#/components/parameters/PortfolioID'
+      - $ref: '#/components/parameters/RequestID'
+
+    get:
+      tags:
+        - Allocations
+      operationId: getPortfolioAllocation
+      summary: Retrieve portfolio allocation
+      description: |
+        Calculates the total portfolio value in EUR and the
+        corresponding value and allocation percentage of each asset.
+
+        Unlike portfolio retrieval, this operation returns an error
+        when the required valuation cannot be calculated.
+        An existing empty portfolio returns total_value_eur of 0
+        and an empty assets array.
+
+      responses:
+        '200':
+          description: Portfolio allocation successfully calculated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortfolioAllocation'
+              example:
+                portfolio_id: 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+                total_value_eur: 10000
+                assets:
+                  - asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                    position_id: 66d78c81-fca0-4093-8a12-e910ed465494
+                    value_eur: 6000
+                    percentage: 60
+                  - asset_id: 6f95bf64-1732-499a-bce1-066fd7b8ab1e
+                    position_id: 26693cbd-6217-49ed-a240-300cde4ca9e3
+                    value_eur: 4000
+                    percentage: 40
+
+        '400':
+          $ref: '#/components/responses/InvalidPortfolioID'
+
+        '404':
+          $ref: '#/components/responses/PortfolioNotFound'
+
+        '422':
+          $ref: '#/components/responses/AllocationUnavailable'
+
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /portfolios/{portfolioID}/rebalance:
+    parameters:
+      - $ref: '#/components/parameters/PortfolioID'
+      - $ref: '#/components/parameters/RequestID'
+
+    post:
+      tags:
+        - Rebalancing
+      operationId: rebalancePortfolio
+      summary: Calculate portfolio rebalancing purchases
+      description: |
+        Calculates purchases for the requested positions only. Positions
+        omitted from the request do not contribute to the calculation.
+
+        This operation calculates a purchase plan. It does not execute
+        or persist transactions.
+
+        Two calculation modes are supported:
+
+        - When investment_amount_eur is omitted or null, the service
+          calculates the minimum purchases necessary to reach the
+          requested allocation without selling existing holdings.
+        - When investment_amount_eur is provided, including zero, the
+          service allocates purchases using that budget without
+          guaranteeing an exact match to the requested allocation.
+
+        Target percentages must sum to 100 within a tolerance of 1e-8.
+        Position identifiers must be unique and belong to the requested
+        portfolio.
+
+        Purchases are returned in target order, including entries
+        requiring no purchase.
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RebalanceRequest'
+            examples:
+              minimumInvestment:
+                summary: Calculate the minimum required investment
+                value:
+                  targets:
+                    - position_id: 66d78c81-fca0-4093-8a12-e910ed465494
+                      percentage: 60
+                    - position_id: 26693cbd-6217-49ed-a240-300cde4ca9e3
+                      percentage: 40
+
+              fixedInvestment:
+                summary: Rebalance using a fixed EUR budget
+                value:
+                  investment_amount_eur: 1000
+                  targets:
+                    - position_id: 66d78c81-fca0-4093-8a12-e910ed465494
+                      percentage: 60
+                    - position_id: 26693cbd-6217-49ed-a240-300cde4ca9e3
+                      percentage: 40
+
+      responses:
+        '200':
+          description: Purchase plan successfully calculated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RebalanceResponse'
+              example:
+                purchases:
+                  - position_id: 66d78c81-fca0-4093-8a12-e910ed465494
+                    asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                    ticker: EXM
+                    name: Example Asset
+                    quantity: 4
+                    amount: 600
+                    currency: EUR
+                  - position_id: 26693cbd-6217-49ed-a240-300cde4ca9e3
+                    asset_id: 6f95bf64-1732-499a-bce1-066fd7b8ab1e
+                    ticker: DEM
+                    name: Demonstration Asset
+                    quantity: 2.5
+                    amount: 400
+                    currency: EUR
+
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+        '404':
+          $ref: '#/components/responses/PositionNotFound'
+
+        '422':
+          $ref: '#/components/responses/RebalanceUnavailable'
+
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /assets:
+    parameters:
+      - $ref: '#/components/parameters/RequestID'
+
+    post:
+      tags:
+        - Assets
+      operationId: createAsset
+      summary: Register a financial asset
+      description: |
+        Registers an asset using its market symbol.
+
+        The service retrieves asset information from its external
+        market data provider.
+
+        Asset lookup and service errors are currently returned as
+        HTTP 400 responses.
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssetRequest'
+            example:
+              symbol: AAPL
+
+      responses:
+        '201':
+          $ref: '#/components/responses/ResourceCreated'
+
+        '400':
+          $ref: '#/components/responses/InvalidBody'
+
+        '500':
+          $ref: '#/components/responses/RecoveredInternalError'
+
+  /portfolios/{portfolioID}/transactions:
+    parameters:
+      - $ref: '#/components/parameters/TransactionPortfolioID'
+      - $ref: '#/components/parameters/RequestID'
+
+    post:
+      tags:
+        - Transactions
+      operationId: createTransaction
+      summary: Register a portfolio transaction
+      description: |
+        Registers a BUY or SELL transaction against a portfolio
+        and its associated asset position.
+
+        The current implementation does not consistently translate
+        transaction service errors into structured HTTP errors.
+
+        Service failures can result in an empty HTTP 500 response
+        generated by the recovery middleware. The transaction may have
+        been recorded before the position update failed. Check whether
+        the transaction was recorded before retrying.
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransactionRequest'
+            examples:
+              buy:
+                summary: Purchase asset units
+                value:
+                  asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                  transaction_type: BUY
+                  quantity: 10
+                  unit_price: 150.25
+                  currency: EUR
+
+              sell:
+                summary: Sell asset units
+                value:
+                  asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                  transaction_type: SELL
+                  quantity: 5
+                  unit_price: 175.5
+                  currency: EUR
+
+      responses:
+        '201':
+          $ref: '#/components/responses/ResourceCreated'
+
+        '400':
+          $ref: '#/components/responses/InvalidBody'
+
+        '500':
+          $ref: '#/components/responses/RecoveredInternalError'
+
+  /portfolios/{portfolioID}/transactions/batch:
+    parameters:
+      - $ref: '#/components/parameters/PortfolioID'
+      - $ref: '#/components/parameters/RequestID'
+
+    post:
+      tags:
+        - Transactions
+      operationId: createTransactionBatch
+      summary: Register a batch of portfolio transactions
+      description: |
+        Planned operation; not yet available in the running API.
+
+        Registers confirmed BUY and SELL executions for the portfolio in
+        the path. Submit execution details only; the server calculates
+        financial totals.
+
+        Transactions are processed in request order. The same asset may
+        appear more than once. Registration is atomic: either all
+        transactions and their position updates are committed or none are.
+        No partial success is returned.
+
+        After successful registration, retrying with the same idempotency
+        key and identical request content for the same portfolio returns
+        the original 201 response, including the same batch and transaction
+        IDs. Reusing the key for that portfolio with different request
+        content returns 409.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransactionBatchRequest'
+            example:
+              transactions:
+                - asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                  transaction_type: BUY
+                  quantity: 4
+                  unit_price: 150.25
+                  currency: EUR
+                - asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+                  transaction_type: SELL
+                  quantity: 2.5
+                  unit_price: 175.5
+                  currency: EUR
+      responses:
+        '201':
+          $ref: '#/components/responses/TransactionBatchCreated'
+        '400':
+          $ref: '#/components/responses/InvalidTransactionBatch'
+        '404':
+          $ref: '#/components/responses/TransactionBatchResourceNotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyConflict'
+        '422':
+          $ref: '#/components/responses/TransactionBatchRejected'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+
+  parameters:
+
+    RequestID:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: |
+        Optional request correlation identifier.
+
+        When absent, the request ID middleware generates an identifier.
+        The current implementation does not explicitly return this
+        identifier in the response headers.
+      schema:
+        type: string
+
+    PortfolioID:
+      name: portfolioID
+      in: path
+      required: true
+      description: Nonzero portfolio UUID.
+      schema:
+        $ref: '#/components/schemas/NonZeroUUID'
+      example: 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+
+    TransactionPortfolioID:
+      name: portfolioID
+      in: path
+      required: true
+      description: |
+        Portfolio UUID. The transaction handler validates UUID parsing
+        but does not explicitly reject the nil UUID during binding.
+      schema:
+        $ref: '#/components/schemas/UUID'
+      example: 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Duplicate-prevention key scoped to the portfolio. It is independent
+        of the X-Request-Id correlation header.
+      schema:
+        $ref: '#/components/schemas/UUID'
+
+  schemas:
+
+    UUID:
+      type: string
+      format: uuid
+      description: Universally unique identifier.
+      examples:
+        - 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+
+    NonZeroUUID:
+      allOf:
+        - $ref: '#/components/schemas/UUID'
+        - not:
+            const: 00000000-0000-0000-0000-000000000000
+      description: UUID that must not be the nil UUID.
+
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 timestamp with optional fractional seconds.
+      examples:
+        - '2026-01-15T10:30:00Z'
+
+    Currency:
+      type: string
+      description: Currency associated with a financial amount.
+      examples:
+        - EUR
+        - USD
+
+    Amount:
+      type: number
+      format: double
+      description: Monetary amount.
+
+    NullableAmount:
+      type:
+        - number
+        - 'null'
+      format: double
+      description: Monetary amount, or null when unavailable.
+
+    Percentage:
+      type: number
+      format: double
+      description: Allocation percentage expressed in percentage points.
+
+    NullablePercentage:
+      type:
+        - number
+        - 'null'
+      format: double
+      description: Allocation percentage, or null when unavailable.
+
+    CreatedResource:
+      type: object
+      description: Identifier of a newly created resource.
+      required:
+        - id
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+
+    CreatePortfolioRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: |
+            Unique portfolio name.
+
+            The nonempty constraint is validated by the application.
+            The maximum length and uniqueness constraints are
+            enforced by the persistence layer.
+          examples:
+            - Long Term
+
+    PortfolioSummary:
+      type: object
+      description: Portfolio representation returned by the list operation.
+      required:
+        - id
+        - name
+        - total_value_eur
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        name:
+          type: string
+        total_value_eur:
+          $ref: '#/components/schemas/NullableAmount'
+
+    Portfolio:
+      type: object
+      description: Portfolio with associated assets and positions.
+      required:
+        - id
+        - name
+        - created_at
+        - updated_at
+        - total_value_eur
+        - assets
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        name:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        total_value_eur:
+          $ref: '#/components/schemas/NullableAmount'
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortfolioAsset'
+
+    PortfolioAsset:
+      type: object
+      description: Asset information and its position within a portfolio.
+      required:
+        - asset_id
+        - name
+        - symbol
+        - exchange
+        - price
+        - currency
+        - created_at
+        - updated_at
+        - value_eur
+        - percentage
+        - position
+      properties:
+        asset_id:
+          $ref: '#/components/schemas/UUID'
+        name:
+          type: string
+        symbol:
+          type: string
+        exchange:
+          type: string
+        price:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        value_eur:
+          $ref: '#/components/schemas/NullableAmount'
+        percentage:
+          $ref: '#/components/schemas/NullablePercentage'
+        position:
+          $ref: '#/components/schemas/PortfolioPosition'
+
+    PortfolioPosition:
+      type: object
+      description: Current asset holding within a portfolio.
+      required:
+        - id
+        - quantity
+        - currency
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        quantity:
+          type: number
+          format: double
+        currency:
+          $ref: '#/components/schemas/Currency'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+
+    PortfolioAllocation:
+      type: object
+      description: Portfolio valuation and allocation expressed in EUR.
+      required:
+        - portfolio_id
+        - total_value_eur
+        - assets
+      properties:
+        portfolio_id:
+          $ref: '#/components/schemas/UUID'
+        total_value_eur:
+          $ref: '#/components/schemas/Amount'
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssetAllocation'
+
+    AssetAllocation:
+      type: object
+      required:
+        - asset_id
+        - position_id
+        - value_eur
+        - percentage
+      properties:
+        asset_id:
+          $ref: '#/components/schemas/UUID'
+        position_id:
+          $ref: '#/components/schemas/UUID'
+        value_eur:
+          $ref: '#/components/schemas/Amount'
+        percentage:
+          $ref: '#/components/schemas/Percentage'
+
+    RebalanceRequest:
+      type: object
+      description: |
+        Desired allocation and optional investment budget.
+
+        All position identifiers must be distinct.
+        Percentages must sum to 100 within a tolerance of 1e-8.
+      required:
+        - targets
+      properties:
+        targets:
+          type: array
+          minItems: 1
+          description: |
+            Target allocations. Each position_id must occur at most once.
+          items:
+            $ref: '#/components/schemas/RebalanceTarget'
+        investment_amount_eur:
+          type:
+            - number
+            - 'null'
+          format: double
+          minimum: 0
+          description: |
+            Investment budget in EUR.
+
+            Omitted or null selects minimum-investment mode.
+            Zero selects fixed-budget mode with no additional investment.
+
+    RebalanceTarget:
+      type: object
+      required:
+        - position_id
+        - percentage
+      properties:
+        position_id:
+          $ref: '#/components/schemas/NonZeroUUID'
+        percentage:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          description: Desired allocation in percentage points.
+
+    RebalanceResponse:
+      type: object
+      description: Calculated purchase plan.
+      required:
+        - purchases
+      properties:
+        purchases:
+          type: array
+          description: |
+            One purchase entry for each requested target, in request
+            order, including entries with zero purchases.
+          items:
+            $ref: '#/components/schemas/RebalancePurchase'
+
+    RebalancePurchase:
+      type: object
+      required:
+        - position_id
+        - asset_id
+        - ticker
+        - name
+        - quantity
+        - amount
+        - currency
+      properties:
+        position_id:
+          $ref: '#/components/schemas/UUID'
+        asset_id:
+          $ref: '#/components/schemas/UUID'
+        ticker:
+          type: string
+          description: Market ticker of the asset.
+        name:
+          type: string
+        quantity:
+          type: number
+          format: double
+          description: |
+            Number of units to purchase. Fractional quantities
+            are supported.
+        amount:
+          type: number
+          format: double
+          description: Purchase amount in the asset's currency.
+        currency:
+          $ref: '#/components/schemas/Currency'
+
+    CreateAssetRequest:
+      type: object
+      required:
+        - symbol
+      properties:
+        symbol:
+          type: string
+          minLength: 1
+          description: Market symbol used to retrieve asset information.
+          examples:
+            - AAPL
+
+    CreateTransactionRequest:
+      type: object
+      description: |
+        Transaction request as accepted by the HTTP binding layer.
+
+        The application requires a supported transaction type for
+        successful processing. Other than asset_id, the binding
+        layer does not consistently enforce property presence.
+
+        Missing or null scalar values are decoded as Go zero values.
+      required:
+        - asset_id
+      properties:
+        asset_id:
+          $ref: '#/components/schemas/UUID'
+        transaction_type:
+          type:
+            - string
+            - 'null'
+          description: |
+            Supported transaction types are BUY and SELL.
+            Unsupported or missing values fail service processing.
+          examples:
+            - BUY
+            - SELL
+        quantity:
+          type:
+            - number
+            - 'null'
+          format: double
+          description: Number of asset units involved in the transaction.
+        unit_price:
+          type:
+            - number
+            - 'null'
+          format: double
+          description: Transaction price per asset unit.
+        currency:
+          type:
+            - string
+            - 'null'
+          description: Transaction currency.
+          examples:
+            - EUR
+            - USD
+
+    CreateTransactionBatchRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - transactions
+      properties:
+        transactions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CreateTransactionBatchItem'
+
+    CreateTransactionBatchItem:
+      type: object
+      additionalProperties: false
+      required:
+        - asset_id
+        - transaction_type
+        - quantity
+        - unit_price
+        - currency
+      properties:
+        asset_id:
+          $ref: '#/components/schemas/NonZeroUUID'
+          description: Identifier of an existing asset.
+        transaction_type:
+          type: string
+          enum: [BUY, SELL]
+        quantity:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.00000001
+          description: Number of asset units, with up to eight decimal places.
+        unit_price:
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.0001
+          description: Execution price per asset unit, with up to four decimal places.
+        currency:
+          $ref: '#/components/schemas/Currency'
+          description: A supported currency for the execution price.
+
+    CreateTransactionBatchResponse:
+      type: object
+      required:
+        - batch_id
+        - transactions
+      properties:
+        batch_id:
+          $ref: '#/components/schemas/UUID'
+        transactions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: One result per submitted transaction, in request order.
+          items:
+            $ref: '#/components/schemas/CreatedTransaction'
+
+    CreatedTransaction:
+      type: object
+      required:
+        - id
+        - asset_id
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        asset_id:
+          $ref: '#/components/schemas/NonZeroUUID'
+
+    TransactionBatchError:
+      allOf:
+        - $ref: '#/components/schemas/APIError'
+        - type: object
+          properties:
+            errors:
+              type: array
+              minItems: 1
+              description: Included when the error identifies individual transactions.
+              items:
+                $ref: '#/components/schemas/TransactionBatchItemError'
+
+    TransactionBatchItemError:
+      type: object
+      required:
+        - index
+        - field
+        - code
+        - message
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          description: Zero-based index of the transaction in the request.
+        field:
+          type: string
+          description: Name of the transaction property associated with the error.
+        code:
+          type: string
+          description: Machine-readable error identifier.
+        message:
+          type: string
+          description: Human-readable error description.
+
+    APIError:
+      type: object
+      description: Structured API error.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Machine-readable error identifier.
+          examples:
+            - INVALID_BODY
+            - INVALID_PORTFOLIO_ID
+            - VALIDATION_ERROR
+            - PORTFOLIO_NOT_FOUND
+            - POSITION_NOT_FOUND
+            - ALLOCATION_UNAVAILABLE
+            - REBALANCE_UNAVAILABLE
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: Human-readable error description.
+
+  responses:
+
+    ResourceCreated:
+      description: Resource successfully created.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CreatedResource'
+          example:
+            id: 8cf81cc2-8654-47ca-84f2-cd2a39b781fa
+
+    BadRequest:
+      description: |
+        The request is malformed or fails application validation.
+
+        Depending on the operation, error codes include INVALID_BODY,
+        INVALID_PORTFOLIO_ID and VALIDATION_ERROR.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: INVALID_BODY
+            message: malformed JSON body
+
+    InvalidBody:
+      description: |
+        The request body, identifier or supplied data is invalid.
+        Asset service errors are also mapped to INVALID_BODY.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: INVALID_BODY
+            message: malformed JSON body
+
+    InvalidPortfolioID:
+      description: The portfolio identifier is invalid or is the nil UUID.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: INVALID_PORTFOLIO_ID
+            message: invalid portfolio ID
+
+    PortfolioNotFound:
+      description: |
+        The requested portfolio does not exist.
+        Error code is PORTFOLIO_NOT_FOUND.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+
+    PositionNotFound:
+      description: |
+        A requested position was not found within the portfolio.
+
+        This response may also occur when the portfolio does not
+        exist because positions are queried by portfolio identifier.
+
+        Error code is POSITION_NOT_FOUND.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+
+    AllocationUnavailable:
+      description: |
+        Portfolio allocation cannot be calculated using the
+        available valuation information.
+
+        Error code is ALLOCATION_UNAVAILABLE.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+
+    RebalanceUnavailable:
+      description: |
+        The requested purchase plan cannot be calculated.
+
+        Possible causes include unavailable valuations and numeric
+        range failures. Without a budget, this also occurs if the
+        requested positions have no holdings or reaching the target
+        would require selling an existing holding.
+
+        Error code is REBALANCE_UNAVAILABLE.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+
+    InternalServerError:
+      description: |
+        An unexpected internal error occurred.
+
+        Handled service errors return a structured JSON response.
+        A panic recovered by middleware can produce an empty
+        response body instead.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: INTERNAL_ERROR
+            message: unexpected error
+
+    RecoveredInternalError:
+      description: |
+        An unexpected failure was intercepted by the HTTP recovery
+        middleware before a response body was written.
+
+        The response body is empty.
+
+    TransactionBatchCreated:
+      description: All transactions were registered, or the original successful result was replayed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CreateTransactionBatchResponse'
+          example:
+            batch_id: 6cd62c9d-8665-45da-a78d-5c6e9375f67b
+            transactions:
+              - id: ef21223b-7ec4-4a56-a670-6a91e49e4520
+                asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+              - id: 3734eff7-a898-4337-82ae-3df573719e19
+                asset_id: 48bb2a0e-bf00-43f3-916d-976f92ef0c80
+
+    InvalidTransactionBatch:
+      description: |
+        The request is malformed, the portfolio identifier is invalid,
+        the idempotency key is missing or invalid, or one or more request
+        fields fail validation. No transactions or position updates from
+        the batch are committed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransactionBatchError'
+          example:
+            code: VALIDATION_ERROR
+            message: One or more transactions are invalid.
+            errors:
+              - index: 0
+                field: quantity
+                code: INVALID_QUANTITY
+                message: Quantity must be greater than zero.
+              - index: 1
+                field: unit_price
+                code: INVALID_UNIT_PRICE
+                message: Unit price must not exceed four decimal places.
+
+    TransactionBatchResourceNotFound:
+      description: The target portfolio or an asset referenced by the batch does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransactionBatchError'
+          examples:
+            portfolio:
+              value:
+                code: PORTFOLIO_NOT_FOUND
+                message: The target portfolio does not exist.
+            asset:
+              value:
+                code: ASSET_NOT_FOUND
+                message: An asset referenced by the batch does not exist.
+                errors:
+                  - index: 0
+                    field: asset_id
+                    code: ASSET_NOT_FOUND
+                    message: The referenced asset does not exist.
+
+    IdempotencyKeyConflict:
+      description: The idempotency key was already used for this portfolio with different request content.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransactionBatchError'
+          example:
+            code: IDEMPOTENCY_KEY_CONFLICT
+            message: The idempotency key has already been used with different request content.
+
+    TransactionBatchRejected:
+      description: |
+        The batch violates a portfolio business rule. No transactions or
+        position updates from the batch are committed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TransactionBatchError'
+          example:
+            code: TRANSACTION_BATCH_REJECTED
+            message: The batch violates portfolio business rules.
+            errors:
+              - index: 1
+                field: quantity
+                code: INSUFFICIENT_POSITION
+                message: The sell quantity exceeds the available position.
