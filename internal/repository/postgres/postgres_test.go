@@ -14,7 +14,11 @@ import (
 
 func startDatabase(t *testing.T) *sql.DB {
 	t.Helper()
+	return startDatabaseWithDriver(t, "pgx")
+}
 
+func startDatabaseWithDriver(t *testing.T, driver string) *sql.DB {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -32,7 +36,7 @@ func startDatabase(t *testing.T) *sql.DB {
 	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
 	require.NoError(t, err)
 
-	db, err := sql.Open("pgx", connStr)
+	db, err := sql.Open(driver, connStr)
 	require.NoError(t, err)
 
 	t.Cleanup(func() {

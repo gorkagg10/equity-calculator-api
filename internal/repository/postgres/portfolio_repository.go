@@ -4,12 +4,30 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
 
 	"github.com/gorkagg10/equity-calculator-api/internal/domain"
 )
+
+func lockPortfolio(ctx context.Context, db dbExecutor, portfolioID uuid.UUID) error {
+	var id uuid.UUID
+	// Serialize position writers without blocking unrelated foreign-key checks.
+	err := db.QueryRowContext(ctx, `SELECT id FROM portfolios WHERE id = $1 FOR NO KEY UPDATE`, portfolioID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrPortfolioNotFound
+	}
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+			// lib/pq can return only PostgreSQL's cancellation error.
+			err = errors.Join(err, ctxErr)
+		}
+		return fmt.Errorf("locking portfolio for transaction registration: %w", err)
+	}
+	return nil
+}
 
 type PortfolioRepository struct {
 	pgClient *sql.DB
