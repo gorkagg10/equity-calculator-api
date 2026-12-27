@@ -86,6 +86,19 @@ func (p *Position) Apply(transactionType string, quantity float64, updateTime ti
 	return nil
 }
 
+// applyExactPositionQuantity computes a batch execution's next position balance.
+// The legacy Position path retains its existing behavior until it is migrated.
+func applyExactPositionQuantity(balance Quantity, item TransactionBatchItem) (Quantity, error) {
+	switch item.Type {
+	case BuyTransaction:
+		return balance.Add(item.Quantity)
+	case SellTransaction:
+		return balance.Subtract(item.Quantity)
+	default:
+		return Quantity{}, ErrInvalidTransactionType
+	}
+}
+
 type ValuationPosition struct {
 	ID                uuid.UUID
 	AssetID           uuid.UUID

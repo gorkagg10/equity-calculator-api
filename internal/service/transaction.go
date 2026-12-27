@@ -19,6 +19,17 @@ type Transaction struct {
 	portfolioRepository   domain.PortfolioRepository
 	assetRepository       domain.AssetRepository
 	positionRepository    domain.PositionRepository
+	registrationStore     TransactionStore
+	supportsCurrency      domain.ExecutionCurrencyPolicy
+}
+
+type TransactionOption func(*Transaction)
+
+func WithBatchRegistration(store TransactionStore, supportsCurrency domain.ExecutionCurrencyPolicy) TransactionOption {
+	return func(t *Transaction) {
+		t.registrationStore = store
+		t.supportsCurrency = supportsCurrency
+	}
 }
 
 func NewTransaction(
@@ -26,13 +37,18 @@ func NewTransaction(
 	portfolioRepository domain.PortfolioRepository,
 	assetRepository domain.AssetRepository,
 	positionRepository domain.PositionRepository,
+	options ...TransactionOption,
 ) *Transaction {
-	return &Transaction{
+	transaction := &Transaction{
 		transactionRepository: transactionRepository,
 		portfolioRepository:   portfolioRepository,
 		assetRepository:       assetRepository,
 		positionRepository:    positionRepository,
 	}
+	for _, option := range options {
+		option(transaction)
+	}
+	return transaction
 }
 
 func (t *Transaction) Add(

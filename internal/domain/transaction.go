@@ -18,6 +18,16 @@ type Transaction struct {
 	updatedAt       time.Time
 }
 
+// TransactionBatchItem is an execution with exact values. Its portfolio is
+// assigned by the batch, not by the item.
+type TransactionBatchItem struct {
+	AssetID   uuid.UUID
+	Type      string
+	Quantity  Quantity
+	UnitPrice UnitPrice
+	Currency  string
+}
+
 func NewTransaction(
 	id uuid.UUID,
 	portfolioID uuid.UUID,
